@@ -20,11 +20,49 @@ import type {
   SpecialDate,
   SpecialistId,
 } from "./types";
-import { cleanName, validateName, validatePhone } from "./format";
+import { cleanName, normalizePhone, validateName, validatePhone } from "./format";
 
 const STORAGE_KEY = "amatista.v2";
 
 let memory: Database | null = null;
+
+function phoneDigits10(value: string) {
+  return normalizePhone(value).slice(-10);
+}
+
+function findOverlappingAppointment(params: {
+  appointments: Appointment[];
+  whatsapp: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  ignoreId?: string;
+}) {
+  const targetPhone = phoneDigits10(params.whatsapp);
+  if (!targetPhone) return null;
+
+  const newStart = timeToMinutes(params.startTime);
+  const newEnd = timeToMinutes(params.endTime);
+
+  return (
+    params.appointments.find((item) => {
+      if (item.id === params.ignoreId) return false;
+      if (item.status === "cancelada" || item.date !== params.date) return false;
+      if (phoneDigits10(item.clientWhatsapp) !== targetPhone) return false;
+
+      const existingStart = timeToMinutes(item.startTime);
+      const existingEnd = timeToMinutes(item.endTime);
+
+      return newStart < existingEnd && newEnd > existingStart;
+    }) ?? null
+  );
+}
+
+function formatOverlapMarker(conflict: Appointment) {
+  const specialistLabel =
+    conflict.specialist.charAt(0).toUpperCase() + conflict.specialist.slice(1);
+  return `CLIENT_OVERLAP|${specialistLabel}|${conflict.startTime}|${conflict.endTime}|${conflict.serviceName}`;
+}
 
 function emptyDatabase(): Database {
   return { services: [], clients: [], appointments: [], specialDates: [] };
@@ -404,6 +442,20 @@ export async function bookAppointment(input: BookInput) {
     throw new Error("Ese horario ya no está libre. Elige otro.");
   }
 
+  const endTime = minutesToTime(
+    timeToMinutes(input.startTime) + service.durationMinutes,
+  );
+  const clientConflict = findOverlappingAppointment({
+    appointments,
+    whatsapp: input.whatsapp,
+    date: input.date,
+    startTime: input.startTime,
+    endTime,
+  });
+  if (clientConflict) {
+    throw new Error(formatOverlapMarker(clientConflict));
+  }
+
   if (supabase) {
     const client = await upsertRemoteClient(fullName, input.whatsapp);
     const row = {
@@ -416,9 +468,7 @@ export async function bookAppointment(input: BookInput) {
       specialist: slot.specialist,
       date: input.date,
       start_time: input.startTime,
-      end_time: minutesToTime(
-        timeToMinutes(input.startTime) + service.durationMinutes,
-      ),
+      end_time: endTime,
       price: service.price,
       duration_minutes: service.durationMinutes,
       status: "confirmada",
@@ -434,6 +484,17 @@ export async function bookAppointment(input: BookInput) {
 
   let saved: Appointment | null = null;
   updateLocal((database) => {
+    const localConflict = findOverlappingAppointment({
+      appointments: database.appointments,
+      whatsapp: input.whatsapp,
+      date: input.date,
+      startTime: input.startTime,
+      endTime,
+    });
+    if (localConflict) {
+      throw new Error(formatOverlapMarker(localConflict));
+    }
+
     let client = database.clients.find(
       (item) => item.whatsapp === input.whatsapp,
     );
@@ -485,6 +546,19 @@ export async function updateAppointmentStatus(
     });
     if (!slots.some((slot) => slot.time === current.startTime)) {
       throw new Error("Ese horario ya está ocupado y no se puede reactivar.");
+    }
+    const clientConflict = findOverlappingAppointment({
+      appointments,
+      whatsapp: current.clientWhatsapp,
+      date: current.date,
+      startTime: current.startTime,
+      endTime: current.endTime,
+      ignoreId: current.id,
+    });
+    if (clientConflict) {
+      throw new Error(
+        `La clienta ya tiene otra cita ese día (${clientConflict.startTime} – ${clientConflict.endTime}).`,
+      );
     }
   }
 

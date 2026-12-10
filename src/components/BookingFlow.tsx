@@ -117,6 +117,17 @@ export function BookingFlow() {
     });
   }, [appointments, choice, date, now, service]);
 
+  const clientOverlap = useMemo(() => {
+    if (!service || !date || !slot) return null;
+    return findClientOverlap({
+      appointments,
+      whatsapp,
+      date,
+      startTime: slot.time,
+      durationMinutes: service.durationMinutes,
+    });
+  }, [appointments, date, service, slot, whatsapp]);
+
   function reachable(target: number) {
     if (target <= 1) return true;
     if (!service) return false;
@@ -159,6 +170,21 @@ export function BookingFlow() {
       setFormError(message);
       return;
     }
+
+    const overlap = findClientOverlap({
+      appointments,
+      whatsapp: phone,
+      date,
+      startTime: slot.time,
+      durationMinutes: service.durationMinutes,
+    });
+    if (overlap) {
+      setFormError(
+        `Ya tienes una cita ese día de ${formatTime(overlap.startTime)} a ${formatTime(overlap.endTime)} con ${specialistName(overlap.specialist)}. Cambia el horario para continuar.`,
+      );
+      return;
+    }
+
     setSaving(true);
     setFormError(null);
     try {
@@ -173,9 +199,7 @@ export function BookingFlow() {
       window.sessionStorage.setItem("amatista.phone", phone);
       setReceipt(appointment);
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "No se pudo guardar la cita.",
-      );
+      setFormError(formatDbError(error));
       await refreshSchedule().catch(() => undefined);
     } finally {
       setSaving(false);
@@ -554,7 +578,10 @@ export function BookingFlow() {
               <span className="mb-1.5 block text-sm font-medium">WhatsApp</span>
               <TextInput
                 value={whatsapp}
-                onChange={(event) => setWhatsapp(event.target.value)}
+                onChange={(event) => {
+                  setWhatsapp(event.target.value);
+                  if (formError) setFormError(null);
+                }}
                 inputMode="numeric"
                 autoComplete="tel"
                 placeholder="300 123 4567"
@@ -562,6 +589,22 @@ export function BookingFlow() {
               />
             </label>
           </div>
+
+          {clientOverlap ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-2xl bg-[#fdf2f4] px-4 py-3 text-sm text-blush"
+            >
+              Ya tienes una cita ese día de{" "}
+              <strong>
+                {formatTime(clientOverlap.startTime)} a {formatTime(clientOverlap.endTime)}
+              </strong>{" "}
+              con <strong>{specialistName(clientOverlap.specialist)}</strong> (
+              {clientOverlap.serviceName}). Vuelve a <em>Horario</em> y elige una hora
+              que no se cruce.
+            </p>
+          ) : null}
+
           {formError ? (
             <p role="alert" className="mt-3 text-sm text-blush">
               {formError}
@@ -571,7 +614,11 @@ export function BookingFlow() {
             <SecondaryButton type="button" onClick={() => setStep(3)}>
               Volver
             </SecondaryButton>
-            <PrimaryButton type="submit" disabled={saving} className="flex-1">
+            <PrimaryButton
+              type="submit"
+              disabled={saving || Boolean(clientOverlap)}
+              className="flex-1"
+            >
               {saving ? "Guardando..." : "Confirmar cita"}
             </PrimaryButton>
           </div>
@@ -585,6 +632,54 @@ function minutesAfter(start: string, duration: number) {
   const [hour, minute] = start.split(":").map(Number);
   const total = hour * 60 + minute + duration;
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function timeToMinutes(hhmm: string) {
+  const [hour, minute] = hhmm.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+function phoneDigits10(value: string) {
+  return normalizePhone(value).slice(-10);
+}
+
+function findClientOverlap(params: {
+  appointments: Appointment[];
+  whatsapp: string;
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+}) {
+  const targetPhone = phoneDigits10(params.whatsapp);
+  if (targetPhone.length < 7) return null;
+
+  const newStart = timeToMinutes(params.startTime);
+  const newEnd = newStart + params.durationMinutes;
+
+  return (
+    params.appointments.find((item) => {
+      if (item.status === "cancelada" || item.date !== params.date) return false;
+      if (phoneDigits10(item.clientWhatsapp) !== targetPhone) return false;
+
+      const existingStart = timeToMinutes(item.startTime);
+      const existingEnd = timeToMinutes(item.endTime);
+
+      return newStart < existingEnd && newEnd > existingStart;
+    }) ?? null
+  );
+}
+
+function formatDbError(error: unknown) {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const marker = "CLIENT_OVERLAP|";
+  const idx = raw.indexOf(marker);
+  if (idx !== -1) {
+    const [specialistLabel, start, end, serviceName] = raw
+      .slice(idx + marker.length)
+      .split("|");
+    return `Ya tienes una cita agendada ese día (${formatTime(start)} – ${formatTime(end)}) con ${specialistLabel}${serviceName ? ` (${serviceName})` : ""}. Elige otro horario para evitar cruces.`;
+  }
+  return raw || "No se pudo guardar la cita.";
 }
 
 function Row({ label, value }: { label: string; value: string }) {
