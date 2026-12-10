@@ -13,9 +13,21 @@ import {
   validatePhone,
 } from "@/lib/format";
 import { canCancel, isUpcoming } from "@/lib/schedule";
-import { cancelAppointmentAsClient, dataSource, getAppointments } from "@/lib/store";
+import {
+  cancelAppointmentAsClient,
+  dataSource,
+  getAppointments,
+} from "@/lib/store";
 import type { Appointment } from "@/lib/types";
 import { SALON_INTRO_MESSAGE, salonWhatsappLink } from "@/lib/whatsapp";
+
+function sortAppointments(items: Appointment[]): Appointment[] {
+  return [...items].sort((left, right) =>
+    `${left.date}${left.startTime}`.localeCompare(
+      `${right.date}${right.startTime}`,
+    ),
+  );
+}
 
 export function MyAppointments() {
   const [phone, setPhone] = useState("");
@@ -27,11 +39,23 @@ export function MyAppointments() {
 
   useEffect(() => {
     const stored = window.sessionStorage.getItem("amatista.phone");
-    if (stored) setPhone(formatPhone(stored));
+    if (stored) {
+      setPhone(formatPhone(stored));
+    }
   }, []);
+
+  async function fetchUpcomingByPhone(digits: string): Promise<Appointment[]> {
+    const now = bogotaNow();
+    const all = await getAppointments();
+    const mine = all.filter(
+      (item) => item.clientWhatsapp === digits && isUpcoming(item, now),
+    );
+    return sortAppointments(mine);
+  }
 
   async function search(event?: React.FormEvent) {
     event?.preventDefault();
+
     const digits = normalizePhone(phone);
     const phoneError = validatePhone(digits);
     if (phoneError) {
@@ -39,17 +63,12 @@ export function MyAppointments() {
       setResults(null);
       return;
     }
+
     setBusy(true);
     setNotice(null);
+
     try {
-      const now = bogotaNow();
-      const mine = (await getAppointments())
-        .filter((item) => item.clientWhatsapp === digits && isUpcoming(item, now))
-        .sort((left, right) =>
-          `${left.date}${left.startTime}`.localeCompare(
-            `${right.date}${right.startTime}`,
-          ),
-        );
+      const mine = await fetchUpcomingByPhone(digits);
       setResults(mine);
       setPhone(formatPhone(digits));
       setError(null);
@@ -64,15 +83,14 @@ export function MyAppointments() {
   async function cancel(id: string) {
     setBusy(true);
     setError(null);
+
     try {
       await cancelAppointmentAsClient(id);
       setNotice("La cita quedó cancelada.");
       setPendingId(null);
+
       const digits = normalizePhone(phone);
-      const now = bogotaNow();
-      const mine = (await getAppointments()).filter(
-        (item) => item.clientWhatsapp === digits && isUpcoming(item, now),
-      );
+      const mine = await fetchUpcomingByPhone(digits);
       setResults(mine);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cancelar.");
@@ -90,11 +108,13 @@ export function MyAppointments() {
         Escribe el WhatsApp con el que reservaste. Puedes cancelar si faltan al
         menos 2 horas.
       </p>
+
       {dataSource() === "local" ? (
         <p className="mt-2 text-xs text-ink/50">
           En esta prueba hay citas de ejemplo en 310 555 0101 y 320 555 0199.
         </p>
       ) : null}
+
       <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={search}>
         <TextInput
           value={phone}
@@ -108,30 +128,41 @@ export function MyAppointments() {
           {busy ? "Buscando..." : "Ver citas"}
         </PrimaryButton>
       </form>
+
       {error ? (
         <p role="alert" className="mt-3 text-sm text-blush">
           {error}
         </p>
       ) : null}
+
       {notice ? <p className="mt-3 text-sm text-moss">{notice}</p> : null}
+
       {results && results.length === 0 ? (
         <p className="mt-5 rounded-3xl bg-cream px-4 py-4 text-sm">
           No tienes citas próximas con este número.
         </p>
       ) : null}
+
       {results && clock ? (
         <ul className="mt-5 space-y-3">
           {results.map((appointment) => {
             const allowed = canCancel(appointment, clock);
+
             return (
-              <li key={appointment.id} className="rounded-3xl border border-line p-4">
+              <li
+                key={appointment.id}
+                className="rounded-3xl border border-line p-4"
+              >
                 <p className="font-semibold">{appointment.serviceName}</p>
                 <p className="mt-1 text-sm text-ink/70">
-                  {formatLongDate(appointment.date)} · {formatTime(appointment.startTime)}
+                  {formatLongDate(appointment.date)} ·{" "}
+                  {formatTime(appointment.startTime)}
                 </p>
                 <p className="text-sm text-ink/70">
-                  {specialistName(appointment.specialist)} · {formatCOP(appointment.price)}
+                  {specialistName(appointment.specialist)} ·{" "}
+                  {formatCOP(appointment.price)}
                 </p>
+
                 {allowed ? (
                   pendingId === appointment.id ? (
                     <div className="mt-3 flex gap-2">
@@ -143,7 +174,10 @@ export function MyAppointments() {
                       >
                         Sí, cancelar
                       </PrimaryButton>
-                      <SecondaryButton type="button" onClick={() => setPendingId(null)}>
+                      <SecondaryButton
+                        type="button"
+                        onClick={() => setPendingId(null)}
+                      >
                         No
                       </SecondaryButton>
                     </div>

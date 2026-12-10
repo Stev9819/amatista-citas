@@ -117,7 +117,7 @@ export function CalendarPicker({
       </div>
       <p className="mt-3 text-xs leading-5 text-ink/55">
         Domingos y festivos de Colombia quedan bloqueados. El punto dorado marca
-        los domingos 13, 20 y 27 de diciembre de 2026.
+        los domingos 20 y 27 de diciembre de 2026.
       </p>
     </div>
   );

@@ -33,6 +33,10 @@ export function seedServices(): Service[] {
     item(2, "Cepillado corto", "Cabello", 30000, 60),
     item(3, "Cepillado largo", "Cabello", 45000, 90),
     item(4, "Cepillado con repolarización", "Cabello", 80000, 90),
+    item(23, "Tinte de cabello corto", "Cabello", 25000, 90),
+    item(24, "Tinte de cabello corto con tratamiento", "Cabello", 50000, 90),
+    item(25, "Tinte de cabello largo", "Cabello", 35000, 90),
+    item(26, "Tinte de cabello largo con tratamiento", "Cabello", 55000, 90),
 
     // Uñas
     item(5, "Manicure tradicional", "Uñas", 20000, 40),
@@ -53,6 +57,7 @@ export function seedServices(): Service[] {
     item(18, "Depilación de cejas en cera", "Cejas y Pestañas", 15000, 20),
     item(19, "Depilación de cejas con cuchilla y henna", "Cejas y Pestañas", 20000, 20),
     item(20, "Depilación de cejas en cera con diseño henna", "Cejas y Pestañas", 30000, 20),
+    item(27, "Pestañas punto a punto", "Cejas y Pestañas", 25000, 30),
 
     // Tratamientos
     item(21, "Queratina orgánica (cabello corto, 8 a.m. - 2 p.m.)", "Tratamientos", 200000, 180, true),

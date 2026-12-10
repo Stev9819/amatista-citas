@@ -445,16 +445,16 @@ function AppointmentCard({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <a
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-moss px-4 text-sm font-semibold text-white"
-          href={clientWhatsappLink(
-            appointment.clientWhatsapp,
-            `Hola ${appointment.clientName}, te escribimos de Amatista por tu cita del ${formatLongDate(appointment.date)}.`,
-          )}
-          target="_blank"
-          rel="noopener noreferrer"
+           className="inline-flex h-10 items-center gap-2 rounded-full bg-moss px-4 text-sm font-semibold text-white"
+           href={clientWhatsappLink(
+              appointment.clientWhatsapp,
+              `Hola ${appointment.clientName}, tu cita quedó asignada para el ${formatLongDate(appointment.date)} a las ${formatTime(appointment.startTime)}.`,
+           )}
+           target="_blank"
+           rel="noopener noreferrer"
         >
-          <MessageCircle size={15} />
-          {formatPhone(appointment.clientWhatsapp)}
+           <MessageCircle size={15} />
+           {formatPhone(appointment.clientWhatsapp)}
         </a>
         {appointment.status !== "completada" ? (
           <SecondaryButton
@@ -544,7 +544,10 @@ function Clients({
                   </button>
                   <a
                     className="inline-flex h-10 items-center gap-2 rounded-full bg-moss px-4 text-sm font-semibold text-white"
-                    href={clientWhatsappLink(client.whatsapp, `Hola ${client.fullName}, te escribimos de Amatista.`)}
+                    href={clientWhatsappLink(
+                      client.whatsapp,
+                      `Hola, ${client.fullName}, te hablamos de amatista, tu cita ya quedo asignada.`,
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

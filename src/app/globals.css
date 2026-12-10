@@ -45,3 +45,43 @@ select,
 textarea {
   font: inherit;
 }
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+.animate-fade-up {
+  opacity: 0;
+  animation: fadeUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-fade-fast {
+  opacity: 0;
+  animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-float-slow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+.delay-100 { animation-delay: 250ms; }
+.delay-200 { animation-delay: 500ms; }
+.delay-300 { animation-delay: 750ms; }
+.delay-400 { animation-delay: 1000ms; }
+.delay-500 { animation-delay: 1250ms; }

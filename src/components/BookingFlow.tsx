@@ -27,7 +27,14 @@ import {
 } from "@/lib/format";
 import { availableSlots, type Slot } from "@/lib/schedule";
 import { bookAppointment, getAppointments, getServices, getSpecialDates } from "@/lib/store";
-import { CATEGORIES, type Appointment, type Category, type Service, type SpecialistChoice, type SpecialDate } from "@/lib/types";
+import {
+  CATEGORIES,
+  type Appointment,
+  type Category,
+  type Service,
+  type SpecialistChoice,
+  type SpecialDate,
+} from "@/lib/types";
 import { receiptMessage, salonWhatsappLink } from "@/lib/whatsapp";
 
 const STEPS = ["Servicio", "Especialista", "Horario", "Datos"] as const;
@@ -37,6 +44,11 @@ const ICONS: Record<Category, typeof Scissors> = {
   Uñas: Paintbrush,
   "Cejas y Pestañas": Eye,
   Tratamientos: Sparkles,
+};
+
+const TINTE_VARIANTS: Record<string, string> = {
+  "Tinte de cabello corto": "Tinte de cabello corto con tratamiento",
+  "Tinte de cabello largo": "Tinte de cabello largo con tratamiento",
 };
 
 export function BookingFlow() {
@@ -50,6 +62,7 @@ export function BookingFlow() {
   const [now, setNow] = useState<BogotaNow | null>(null);
   const [step, setStep] = useState(1);
   const [service, setService] = useState<Service | null>(null);
+  const [withTreatment, setWithTreatment] = useState<Record<string, boolean>>({});
   const [choice, setChoice] = useState<SpecialistChoice | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
@@ -173,6 +186,7 @@ export function BookingFlow() {
     setReceipt(null);
     setStep(1);
     setService(null);
+    setWithTreatment({});
     setChoice(null);
     setDate(null);
     setSlot(null);
@@ -292,7 +306,11 @@ export function BookingFlow() {
       {step === 1 ? (
         <div className="mt-5 space-y-6">
           {CATEGORIES.map((category) => {
-            const items = active.filter((item) => item.category === category);
+            const treatmentNames = new Set(Object.values(TINTE_VARIANTS));
+            const items = active.filter(
+              (item) =>
+                item.category === category && !treatmentNames.has(item.name),
+            );
             if (items.length === 0) return null;
             const Icon = ICONS[category];
             return (
@@ -306,35 +324,77 @@ export function BookingFlow() {
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {items.map((item) => {
-                    const selected = service?.id === item.id;
+                    const treatmentName = TINTE_VARIANTS[item.name];
+                    const treatmentItem = treatmentName
+                      ? active.find((s) => s.name === treatmentName)
+                      : undefined;
+                    const checked = Boolean(withTreatment[item.id]);
+                    const chosenService =
+                      checked && treatmentItem ? treatmentItem : item;
+                    const selected =
+                      service?.id === item.id ||
+                      (Boolean(treatmentItem) && service?.id === treatmentItem?.id);
+
                     return (
-                      <button
+                      <div
                         key={item.id}
-                        type="button"
-                        onClick={() => pickService(item)}
-                        aria-pressed={selected}
-                        className={`rounded-3xl border px-4 py-3 text-left transition ${
+                        className={`flex flex-col justify-between rounded-3xl border px-4 py-3 text-left transition ${
                           selected
                             ? "border-plum bg-lilac"
                             : "border-line bg-cream/60 hover:border-amethyst"
                         }`}
                       >
-                        <span className="flex items-start justify-between gap-3">
-                          <span className="font-semibold">{item.name}</span>
-                          <span className="shrink-0 text-sm font-semibold text-plum">
-                            {formatCOP(item.price)}
+                        <button
+                          type="button"
+                          onClick={() => pickService(chosenService)}
+                          aria-pressed={selected}
+                          className="w-full text-left"
+                        >
+                          <span className="flex items-start justify-between gap-3">
+                            <span className="font-semibold">{item.name}</span>
+                            <span className="shrink-0 text-sm font-semibold text-plum">
+                              {formatCOP(chosenService.price)}
+                            </span>
                           </span>
-                        </span>
-                        <span className="mt-1 flex items-center gap-1 text-xs text-ink/55">
-                          <Clock3 size={12} />
-                          {formatDuration(item.durationMinutes)}
-                        </span>
-                        {item.notice ? (
-                          <span className="mt-2 block text-xs leading-5 text-gold">
-                            {item.notice}
+                          <span className="mt-1 flex items-center gap-1 text-xs text-ink/55">
+                            <Clock3 size={12} />
+                            {formatDuration(chosenService.durationMinutes)}
                           </span>
+                          {item.notice ? (
+                            <span className="mt-2 block text-xs leading-5 text-gold">
+                              {item.notice}
+                            </span>
+                          ) : null}
+                        </button>
+
+                        {treatmentItem ? (
+                          <label className="mt-3 flex cursor-pointer items-center justify-between gap-2 border-t border-line/70 pt-2.5 text-xs font-medium text-ink/80">
+                            <span className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const nextChecked = e.target.checked;
+                                  setWithTreatment((prev) => ({
+                                    ...prev,
+                                    [item.id]: nextChecked,
+                                  }));
+                                  if (selected) {
+                                    setService(
+                                      nextChecked ? treatmentItem : item,
+                                    );
+                                  }
+                                }}
+                                className="size-4 rounded accent-plum"
+                              />
+                              Con tratamiento
+                            </span>
+                            <span className="font-semibold text-plum">
+                              {formatCOP(treatmentItem.price)}
+                            </span>
+                          </label>
                         ) : null}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

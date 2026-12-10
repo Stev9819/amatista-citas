@@ -25,6 +25,8 @@ export type Slot = {
   specialist: SpecialistId;
 };
 
+const SLOT_STEP_MINUTES = 5;
+
 export function timeToMinutes(hhmm: string) {
   const [hour, minute] = hhmm.split(":").map(Number);
   return hour * 60 + minute;
@@ -36,8 +38,8 @@ export function minutesToTime(total: number) {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-export function gridStep(durationMinutes: number) {
-  return durationMinutes % 30 === 0 ? 30 : 15;
+export function gridStep(_durationMinutes: number) {
+  return SLOT_STEP_MINUTES;
 }
 
 export function windowsFor(specialist: SpecialistId): Array<[number, number]> {
@@ -102,7 +104,7 @@ export function availableSlots(input: {
     for (const [windowStart, windowEnd] of windowsFor(person)) {
       for (
         let start = windowStart;
-        start + service.durationMinutes <= windowEnd;
+        start + service.durationMinutes + BUFFER_MINUTES <= windowEnd;
         start += step
       ) {
         const blockEnd = start + service.durationMinutes + BUFFER_MINUTES;

@@ -36,7 +36,6 @@ export const KERATIN_NOTICE =
   "La queratina se agenda con mínimo 24 horas de anticipación.";
 
 export const SPECIAL_OPEN_SUNDAYS = [
-  "2026-12-13",
   "2026-12-20",
   "2026-12-27",
 ];

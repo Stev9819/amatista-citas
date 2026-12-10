@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Amatista · Sistema de Agendamiento de Citas
 
-## Getting Started
+Plataforma web de autogestión de reservas desarrollada para el **Salón de Belleza Amatista** (Barrio San Carlos, Cali, Colombia). Permite a las clientas consultar disponibilidad en tiempo real, agendar múltiples servicios y gestionar o cancelar sus citas de forma autónoma.
 
-First, run the development server:
+🔗 **Demo en vivo:** [https://amatista-citas.vercel.app](https://amatista-citas.vercel.app)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## ✨ Características principales
+
+- **Cálculo inteligente de disponibilidad:** Generación dinámica de franjas horarias en intervalos de 5 minutos respetando la jornada laboral (8:00 a. m. – 7:00 p. m.), turnos por especialista y tiempos obligatorios de desinfección (5 minutos) entre servicios.
+- **Autogestión de citas ("Mis citas"):** Consulta de reservas próximas mediante número de WhatsApp, ordenamiento cronológico automático y cancelación individual con validación de antelación mínima (2 horas).
+- **Soporte para múltiples reservas:** Permite agendar distintos servicios en una misma jornada sin solapamientos en la agenda de las especialistas.
+- **Integración directa con WhatsApp:** Enlaces preconfigurados para atención rápida con el salón y confirmación de datos.
+- **Panel administrativo (`/admin`):** Vista dedicada para el control y seguimiento de la agenda del salón.
+- **Diseño responsivo y accesible:** Interfaz optimizada para dispositivos móviles y escritorio con transiciones suaves y tipografía personalizada.
+
+---
+
+## 🛠️ Tecnologías utilizadas
+
+- **Framework:** Next.js (App Router)
+- **Lenguaje:** TypeScript
+- **Librería UI:** React
+- **Estilos:** Tailwind CSS
+- **Iconografía:** Lucide React
+- **Despliegue:** Vercel
+
+---
+
+## 📂 Estructura del proyecto
+
+```text
+src/
+├── app/
+│   ├── admin/          # Panel de administración de citas
+│   ├── globals.css     # Variables de tema, estilos base y animaciones
+│   ├── layout.tsx      # Metadatos SEO, OpenGraph y tipografías
+│   └── page.tsx        # Página principal (Reservar / Mis citas)
+├── components/
+│   ├── BookingFlow.tsx     # Flujo paso a paso de reserva
+│   ├── MyAppointments.tsx  # Consulta y cancelación de citas por cliente
+│   ├── GemMark.tsx         # Identidad visual del salón
+│   └── ui.tsx              # Componentes reutilizables de interfaz
+└── lib/
+    ├── calendar.ts     # Manejo de fechas y zona horaria (America/Bogota)
+    ├── config.ts       # Configuración del salón, especialistas y servicios
+    ├── format.ts       # Formateo de moneda (COP), horas y teléfonos
+    ├── schedule.ts     # Lógica de disponibilidad, bloques y desinfección
+    ├── store.ts        # Persistencia de datos (almacenamiento local / backend)
+    ├── types.ts        # Definiciones de tipos TypeScript
+    └── whatsapp.ts     # Generación de enlaces y mensajes de WhatsApp
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 🚀 Instalación y ejecución local
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **Clona este repositorio:**
+   ```bash
+   git clone [https://github.com/Stev9819/amatista-citas.git](https://github.com/Stev9819/amatista-citas.git)
+   cd amatista-citas
+   ```
 
-## Learn More
+2. **Instala las dependencias:**
+   ```bash
+   npm install
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+3. **Inicia el servidor de desarrollo:**
+   ```bash
+   npm run dev
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## 📌 Próximas mejoras planificadas
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Conexión persistente con base de datos en la nube (Supabase) para sincronización multi-dispositivo.
+- Recordatorios automáticos y notificaciones de confirmación.
