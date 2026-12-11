@@ -62,6 +62,28 @@ const STATUS_LABEL: Record<AppointmentStatus, string> = {
   cancelada: "Cancelada",
 };
 
+const MONTH_NAMES = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+
+function formatMonthLabel(yearMonth: string) {
+  const [year, month] = yearMonth.split("-");
+  const idx = Number(month) - 1;
+  if (!year || idx < 0 || idx > 11) return yearMonth;
+  return `${MONTH_NAMES[idx]} de ${year}`;
+}
+
 export function AdminPanel() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -270,6 +292,127 @@ function Dashboard({ onLock }: { onLock: () => void }) {
   );
 }
 
+function MonthlySummary({ appointments }: { appointments: Appointment[] }) {
+  const [month, setMonth] = useState("");
+
+  useEffect(() => {
+    setMonth(bogotaNow().date.slice(0, 7));
+  }, []);
+
+  const summary = useMemo(() => {
+    if (!month) {
+      return {
+        susanTotal: 0,
+        susanCount: 0,
+        vanesaTotal: 0,
+        vanesaCount: 0,
+        grandTotal: 0,
+        totalCount: 0,
+        completedCount: 0,
+        confirmedCount: 0,
+      };
+    }
+
+    const activeMonthItems = appointments.filter(
+      (item) => item.date.startsWith(month) && item.status !== "cancelada",
+    );
+
+    let susanTotal = 0;
+    let susanCount = 0;
+    let vanesaTotal = 0;
+    let vanesaCount = 0;
+    let completedCount = 0;
+    let confirmedCount = 0;
+
+    for (const item of activeMonthItems) {
+      if (item.specialist === "susan") {
+        susanTotal += item.price;
+        susanCount += 1;
+      } else if (item.specialist === "vanesa") {
+        vanesaTotal += item.price;
+        vanesaCount += 1;
+      }
+      if (item.status === "completada") completedCount += 1;
+      if (item.status === "confirmada") confirmedCount += 1;
+    }
+
+    return {
+      susanTotal,
+      susanCount,
+      vanesaTotal,
+      vanesaCount,
+      grandTotal: susanTotal + vanesaTotal,
+      totalCount: activeMonthItems.length,
+      completedCount,
+      confirmedCount,
+    };
+  }, [appointments, month]);
+
+  return (
+    <div className="mb-6 rounded-[28px] bg-paper p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs tracking-[0.2em] text-gold uppercase">Resumen mensual</p>
+          <h2 className="text-2xl capitalize">
+            {month ? formatMonthLabel(month) : "Cargando mes..."}
+          </h2>
+        </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <span>Mes</span>
+          <input
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+            className="h-10 rounded-2xl border border-line bg-cream px-3 text-sm"
+          />
+        </label>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-3xl bg-cream p-4">
+          <p className="text-xs font-semibold tracking-wider text-ink/55 uppercase">
+            Susan
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-ink">
+            {formatCOP(summary.susanTotal)}
+          </p>
+          <p className="mt-1 text-xs text-ink/60">
+            {summary.susanCount}{" "}
+            {summary.susanCount === 1 ? "servicio" : "servicios"}
+          </p>
+        </div>
+
+        <div className="rounded-3xl bg-cream p-4">
+          <p className="text-xs font-semibold tracking-wider text-ink/55 uppercase">
+            Vanesa
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-ink">
+            {formatCOP(summary.vanesaTotal)}
+          </p>
+          <p className="mt-1 text-xs text-ink/60">
+            {summary.vanesaCount}{" "}
+            {summary.vanesaCount === 1 ? "servicio" : "servicios"}
+          </p>
+        </div>
+
+        <div className="rounded-3xl bg-lilac p-4">
+          <p className="text-xs font-semibold tracking-wider text-plum/80 uppercase">
+            Total Amatista
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-plum">
+            {formatCOP(summary.grandTotal)}
+          </p>
+          <p className="mt-1 text-xs text-plum/75">
+            {summary.totalCount}{" "}
+            {summary.totalCount === 1 ? "cita activa" : "citas activas"} ·{" "}
+            {summary.completedCount} completadas, {summary.confirmedCount} confirmadas
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Agenda({
   appointments,
   services,
@@ -310,6 +453,8 @@ function Agenda({
 
   return (
     <section className="mt-6">
+      <MonthlySummary appointments={appointments} />
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -960,26 +1105,29 @@ function ManualBooking({
                 type="button"
                 onClick={() => setSlot(item)}
                 className={`rounded-2xl px-3 py-2 text-sm ${
-                  slot?.time === item.time ? "bg-plum text-cream" : "bg-paper"
+                  slot?.time === item.time
+                    ? "bg-plum text-cream"
+                    : "bg-paper text-ink hover:bg-lilac"
                 }`}
               >
                 {formatTime(item.time)}
-                {effectiveChoice === "cualquiera" ? ` · ${specialistName(item.specialist)}` : ""}
               </button>
             ))}
           </div>
-          {date && slots.length === 0 ? (
-            <p className="text-sm">No hay horarios libres ese día.</p>
+          {error ? (
+            <p role="alert" className="text-sm text-blush">
+              {error}
+            </p>
           ) : null}
+          <div className="mt-2 flex justify-end gap-2">
+            <SecondaryButton type="button" onClick={onClose}>
+              Cancelar
+            </SecondaryButton>
+            <PrimaryButton type="submit" disabled={saving}>
+              {saving ? "Guardando..." : "Guardar cita"}
+            </PrimaryButton>
+          </div>
         </div>
-        {error ? (
-          <p role="alert" className="mt-3 text-sm text-blush">
-            {error}
-          </p>
-        ) : null}
-        <PrimaryButton type="submit" className="mt-4 w-full" disabled={saving}>
-          {saving ? "Guardando..." : "Guardar cita"}
-        </PrimaryButton>
       </form>
     </div>
   );

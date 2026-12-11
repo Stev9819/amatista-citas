@@ -46,7 +46,7 @@ export default function HomePage() {
             </p>
             <p className="flex items-center gap-2">
               <Clock size={16} className="text-gold" />
-              Lun a sáb · 8:00 a. m. – 7:00 p. m.
+              Lun a sáb · 8:00 a. m. – 8:00 p. m.
             </p>
           </div>
 

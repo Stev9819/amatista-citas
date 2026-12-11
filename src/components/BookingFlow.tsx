@@ -456,7 +456,7 @@ export function BookingFlow() {
             <div className="mt-4">
               <ChoiceCard
                 title="Susan"
-                detail="Este servicio se asigna automáticamente a Susan. Horario de atención: 8:00 a. m. a 12:00 p. m. y 1:00 p. m. a 7:00 p. m."
+                detail="Este servicio se asigna automáticamente a Susan. Horario de atención: 8:00 a. m. a 12:00 p. m. y 1:00 p. m. a 8:00 p. m."
                 selected
                 onClick={() => pickChoice("susan")}
               />
@@ -495,7 +495,7 @@ export function BookingFlow() {
               <p className="text-sm font-medium">{formatLongDate(date)}</p>
               <p className="mt-1 text-xs leading-5 text-ink/55">
                 Cada cita suma 5 minutos de desinfección antes de la siguiente.
-                Ningún servicio pasa de las 12:00 p. m. ni de las 7:00 p. m.
+                Ningún servicio pasa de las 12:00 p. m. ni de las 8:00 p. m.
               </p>
               {slots.length === 0 ? (
                 <p className="mt-4 rounded-2xl bg-cream px-4 py-3 text-sm">

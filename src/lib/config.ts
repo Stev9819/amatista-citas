@@ -23,11 +23,11 @@ export const SALON_WHATSAPP = SALON_WHATSAPP_IS_PLACEHOLDER
 export const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN?.trim() || "1234";
 
 export const SUSAN_START = 8 * 60;
-export const SUSAN_END = 19 * 60;
+export const SUSAN_END = 20 * 60;
 export const LUNCH_START = 12 * 60;
 export const LUNCH_END = 13 * 60;
 export const VANESA_START = 14 * 60;
-export const VANESA_END = 19 * 60;
+export const VANESA_END = 20 * 60;
 export const BUFFER_MINUTES = 5;
 export const CANCEL_NOTICE_MINUTES = 120;
 export const MAX_ADVANCE_DAYS = 90;
@@ -47,12 +47,12 @@ export const SPECIALISTS: Record<
   susan: {
     name: "Susan",
     role: "Propietaria · todas las áreas",
-    hours: "8:00 a. m. – 7:00 p. m.",
+    hours: "8:00 a. m. – 8:00 p. m.",
   },
   vanesa: {
     name: "Vanesa",
     role: "Especialista en uñas",
-    hours: "2:00 p. m. – 7:00 p. m.",
+    hours: "2:00 p. m. – 8:00 p. m.",
   },
 };
 
