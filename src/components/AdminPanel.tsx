@@ -680,7 +680,11 @@ function Clients({
             return (
               <li key={client.id} className="rounded-3xl bg-paper p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button type="button" className="text-left" onClick={() => setOpenId(open ? null : client.id)}>
+                  <button
+                    type="button"
+                    className="text-left"
+                    onClick={() => setOpenId(open ? null : client.id)}
+                  >
                     <span className="block text-xl">{client.fullName}</span>
                     <span className="text-sm text-ink/60">
                       {formatPhone(client.whatsapp)} · {visits}{" "}
@@ -709,7 +713,7 @@ function Clients({
                         <li key={item.id} className="flex flex-wrap justify-between gap-2">
                           <span>
                             {formatLongDate(item.date)} · {formatTime(item.startTime)} ·{" "}
-                            {item.serviceName}
+                            {item.serviceName} · {specialistName(item.specialist)}
                           </span>
                           <span className="text-ink/55">{STATUS_LABEL[item.status]}</span>
                         </li>
