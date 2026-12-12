@@ -118,18 +118,102 @@ export function AdminPanel() {
   );
 }
 
+const MAX_ATTEMPTS = 4;
+const LOCK_DURATION_MS = 5 * 60 * 1000;
+const LOCK_STORAGE_KEY = "amatista_admin_lock_v1";
+
 function Lock({ onUnlock }: { onUnlock: () => void }) {
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockUntil, setLockUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(LOCK_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { attempts?: number; lockUntil?: number | null };
+      if (typeof saved.attempts === "number") {
+        setFailedAttempts(saved.attempts);
+      }
+      if (typeof saved.lockUntil === "number" && saved.lockUntil > Date.now()) {
+        setLockUntil(saved.lockUntil);
+      } else {
+        localStorage.removeItem(LOCK_STORAGE_KEY);
+      }
+    } catch {
+      // Ignorar errores de acceso a localStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!lockUntil) return;
+    const interval = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= lockUntil) {
+        setLockUntil(null);
+        setFailedAttempts(0);
+        setError(null);
+        localStorage.removeItem(LOCK_STORAGE_KEY);
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [lockUntil]);
+
+  const isLocked = lockUntil !== null && now < lockUntil;
+  const remainingSeconds = isLocked ? Math.ceil((lockUntil - now) / 1000) : 0;
+  const remainingMins = Math.floor(remainingSeconds / 60);
+  const remainingSecs = String(remainingSeconds % 60).padStart(2, "0");
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    const currentTime = Date.now();
+    setNow(currentTime);
+
+    if (lockUntil !== null && currentTime < lockUntil) {
+      setError("Acceso bloqueado temporalmente por demasiados intentos fallidos.");
+      return;
+    }
+
     if (pin === ADMIN_PIN) {
+      setFailedAttempts(0);
+      setLockUntil(null);
+      setError(null);
+      setPin("");
+      localStorage.removeItem(LOCK_STORAGE_KEY);
       onUnlock();
       return;
     }
-    setError("PIN incorrecto.");
+
+    const nextAttempts = failedAttempts + 1;
     setPin("");
+
+    if (nextAttempts > MAX_ATTEMPTS) {
+      const until = currentTime + LOCK_DURATION_MS;
+      setLockUntil(until);
+      setFailedAttempts(0);
+      setError("Superaste los 4 intentos permitidos. Acceso bloqueado por 5 minutos.");
+      localStorage.setItem(
+        LOCK_STORAGE_KEY,
+        JSON.stringify({ attempts: 0, lockUntil: until })
+      );
+      return;
+    }
+
+    setFailedAttempts(nextAttempts);
+    const leftBeforeLock = MAX_ATTEMPTS + 1 - nextAttempts;
+    setError(
+      `PIN incorrecto. Te quedan ${leftBeforeLock} ${
+        leftBeforeLock === 1 ? "intento" : "intentos"
+      } antes del bloqueo de 5 minutos.`
+    );
+    localStorage.setItem(
+      LOCK_STORAGE_KEY,
+      JSON.stringify({ attempts: nextAttempts, lockUntil: null })
+    );
   }
 
   return (
@@ -141,24 +225,41 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
         <label className="block text-sm font-medium" htmlFor="pin">
           PIN numérico
         </label>
-        <TextInput
-          id="pin"
-          className="mt-2 tracking-[0.4em]"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={8}
-          value={pin}
-          onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
-        />
+        <div className="relative mt-2 flex items-center">
+          <TextInput
+            id="pin"
+            type={showPin ? "text" : "password"}
+            disabled={isLocked}
+            className="pr-16 tracking-[0.4em]"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={8}
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
+          />
+          <button
+            type="button"
+            disabled={isLocked}
+            onClick={() => setShowPin((prev) => !prev)}
+            aria-label={showPin ? "Ocultar PIN" : "Mostrar PIN"}
+            className="absolute right-3 rounded-lg px-2 py-1 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {showPin ? "Ocultar" : "Ver"}
+          </button>
+        </div>
         {ADMIN_PIN === "1234" ? (
           <p className="mt-2 text-xs text-ink/50">PIN de acceso: 1234</p>
         ) : null}
-        {error ? (
+        {isLocked ? (
+          <p role="alert" className="mt-2 text-sm text-blush">
+            Acceso bloqueado. Intenta de nuevo en {remainingMins}:{remainingSecs}.
+          </p>
+        ) : error ? (
           <p role="alert" className="mt-2 text-sm text-blush">
             {error}
           </p>
         ) : null}
-        <PrimaryButton type="submit" className="mt-4 w-full">
+        <PrimaryButton type="submit" disabled={isLocked} className="mt-4 w-full">
           Entrar
         </PrimaryButton>
       </form>
