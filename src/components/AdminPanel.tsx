@@ -14,7 +14,6 @@ import {
   type BogotaNow,
 } from "@/lib/calendar";
 import {
-  ADMIN_PIN,
   MAX_ADVANCE_DAYS,
   SALON_WHATSAPP_IS_PLACEHOLDER,
   specialistName,
@@ -84,6 +83,19 @@ function formatMonthLabel(yearMonth: string) {
   return `${MONTH_NAMES[idx]} de ${year}`;
 }
 
+async function postAdminAction(payload: Record<string, unknown>) {
+  const res = await fetch("/api/admin/data", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error ?? "No se pudo completar la operación.");
+  }
+  return data;
+}
+
 export function AdminPanel() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -111,6 +123,7 @@ export function AdminPanel() {
   return (
     <Dashboard
       onLock={() => {
+        void fetch("/api/admin/logout", { method: "POST" });
         window.sessionStorage.removeItem("amatista.admin");
         setAuthed(false);
       }}
@@ -125,6 +138,7 @@ const LOCK_STORAGE_KEY = "amatista_admin_lock_v1";
 function Lock({ onUnlock }: { onUnlock: () => void }) {
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockUntil, setLockUntil] = useState<number | null>(null);
@@ -168,8 +182,9 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
   const remainingMins = Math.floor(remainingSeconds / 60);
   const remainingSecs = String(remainingSeconds % 60).padStart(2, "0");
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (submitting) return;
     const currentTime = Date.now();
     setNow(currentTime);
 
@@ -178,42 +193,61 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
       return;
     }
 
-    if (pin === ADMIN_PIN) {
-      setFailedAttempts(0);
-      setLockUntil(null);
-      setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+
+      if (res.ok) {
+        setFailedAttempts(0);
+        setLockUntil(null);
+        setError(null);
+        setPin("");
+        localStorage.removeItem(LOCK_STORAGE_KEY);
+        onUnlock();
+        return;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 500) {
+        setError(data.error ?? "Error de configuración en el servidor.");
+        return;
+      }
+
+      const nextAttempts = failedAttempts + 1;
       setPin("");
-      localStorage.removeItem(LOCK_STORAGE_KEY);
-      onUnlock();
-      return;
-    }
 
-    const nextAttempts = failedAttempts + 1;
-    setPin("");
+      if (nextAttempts > MAX_ATTEMPTS) {
+        const until = currentTime + LOCK_DURATION_MS;
+        setLockUntil(until);
+        setFailedAttempts(0);
+        setError("Superaste los 4 intentos permitidos. Acceso bloqueado por 5 minutos.");
+        localStorage.setItem(
+          LOCK_STORAGE_KEY,
+          JSON.stringify({ attempts: 0, lockUntil: until })
+        );
+        return;
+      }
 
-    if (nextAttempts > MAX_ATTEMPTS) {
-      const until = currentTime + LOCK_DURATION_MS;
-      setLockUntil(until);
-      setFailedAttempts(0);
-      setError("Superaste los 4 intentos permitidos. Acceso bloqueado por 5 minutos.");
+      setFailedAttempts(nextAttempts);
+      const leftBeforeLock = MAX_ATTEMPTS + 1 - nextAttempts;
+      setError(
+        `${data.error ?? "PIN incorrecto."} Te quedan ${leftBeforeLock} ${
+          leftBeforeLock === 1 ? "intento" : "intentos"
+        } antes del bloqueo de 5 minutos.`
+      );
       localStorage.setItem(
         LOCK_STORAGE_KEY,
-        JSON.stringify({ attempts: 0, lockUntil: until })
+        JSON.stringify({ attempts: nextAttempts, lockUntil: null })
       );
-      return;
+    } catch {
+      setError("No se pudo conectar con el servidor para validar el PIN.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setFailedAttempts(nextAttempts);
-    const leftBeforeLock = MAX_ATTEMPTS + 1 - nextAttempts;
-    setError(
-      `PIN incorrecto. Te quedan ${leftBeforeLock} ${
-        leftBeforeLock === 1 ? "intento" : "intentos"
-      } antes del bloqueo de 5 minutos.`
-    );
-    localStorage.setItem(
-      LOCK_STORAGE_KEY,
-      JSON.stringify({ attempts: nextAttempts, lockUntil: null })
-    );
   }
 
   return (
@@ -229,7 +263,7 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
           <TextInput
             id="pin"
             type={showPin ? "text" : "password"}
-            disabled={isLocked}
+            disabled={isLocked || submitting}
             className="pr-16 tracking-[0.4em]"
             inputMode="numeric"
             autoComplete="off"
@@ -239,7 +273,7 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
           />
           <button
             type="button"
-            disabled={isLocked}
+            disabled={isLocked || submitting}
             onClick={() => setShowPin((prev) => !prev)}
             aria-label={showPin ? "Ocultar PIN" : "Mostrar PIN"}
             className="absolute right-3 rounded-lg px-2 py-1 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
@@ -247,9 +281,6 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
             {showPin ? "Ocultar" : "Ver"}
           </button>
         </div>
-        {ADMIN_PIN === "1234" ? (
-          <p className="mt-2 text-xs text-ink/50">PIN de acceso: 1234</p>
-        ) : null}
         {isLocked ? (
           <p role="alert" className="mt-2 text-sm text-blush">
             Acceso bloqueado. Intenta de nuevo en {remainingMins}:{remainingSecs}.
@@ -259,8 +290,8 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
             {error}
           </p>
         ) : null}
-        <PrimaryButton type="submit" disabled={isLocked} className="mt-4 w-full">
-          Entrar
+        <PrimaryButton type="submit" disabled={isLocked || submitting} className="mt-4 w-full">
+          {submitting ? "Verificando..." : "Entrar"}
         </PrimaryButton>
       </form>
       <Link href="/" className="mt-6 text-sm font-semibold text-plum">
@@ -282,17 +313,35 @@ function Dashboard({ onLock }: { onLock: () => void }) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextServices, nextClients, nextAppointments, nextSpecials] =
-        await Promise.all([
-          getServices(),
-          getClients(),
-          getAppointments(),
-          getSpecialDates(),
-        ]);
-      setServices(nextServices);
-      setClients(nextClients);
-      setAppointments(nextAppointments);
-      setSpecials(nextSpecials);
+      if (dataSource() === "supabase") {
+        const res = await fetch("/api/admin/data", { cache: "no-store" });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          services?: Service[];
+          clients?: Client[];
+          appointments?: Appointment[];
+          specialDates?: SpecialDate[];
+        };
+        if (!res.ok) {
+          throw new Error(data.error ?? "No se pudo cargar el panel.");
+        }
+        setServices(data.services ?? []);
+        setClients(data.clients ?? []);
+        setAppointments(data.appointments ?? []);
+        setSpecials(data.specialDates ?? []);
+      } else {
+        const [nextServices, nextClients, nextAppointments, nextSpecials] =
+          await Promise.all([
+            getServices(),
+            getClients(),
+            getAppointments(),
+            getSpecialDates(),
+          ]);
+        setServices(nextServices);
+        setClients(nextClients);
+        setAppointments(nextAppointments);
+        setSpecials(nextSpecials);
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el panel.");
@@ -545,7 +594,11 @@ function Agenda({
   async function changeStatus(id: string, status: AppointmentStatus) {
     setStatusError(null);
     try {
-      await updateAppointmentStatus(id, status);
+      if (dataSource() === "supabase") {
+        await postAdminAction({ action: "updateAppointmentStatus", id, status });
+      } else {
+        await updateAppointmentStatus(id, status);
+      }
       await onChanged();
     } catch (error) {
       setStatusError(error instanceof Error ? error.message : "No se pudo actualizar.");
@@ -691,16 +744,16 @@ function AppointmentCard({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <a
-           className="inline-flex h-10 items-center gap-2 rounded-full bg-moss px-4 text-sm font-semibold text-white"
-           href={clientWhatsappLink(
-              appointment.clientWhatsapp,
-              `Hola ${appointment.clientName}, tu cita quedó asignada para el ${formatLongDate(appointment.date)} a las ${formatTime(appointment.startTime)}.`,
-           )}
-           target="_blank"
-           rel="noopener noreferrer"
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-moss px-4 text-sm font-semibold text-white"
+          href={clientWhatsappLink(
+            appointment.clientWhatsapp,
+            `Hola ${appointment.clientName}, tu cita quedó asignada para el ${formatLongDate(appointment.date)} a las ${formatTime(appointment.startTime)}.`,
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
         >
-           <MessageCircle size={15} />
-           {formatPhone(appointment.clientWhatsapp)}
+          <MessageCircle size={15} />
+          {formatPhone(appointment.clientWhatsapp)}
         </a>
         {appointment.status !== "completada" ? (
           <SecondaryButton
@@ -863,11 +916,16 @@ function Catalog({
     const draft = drafts[service.id];
     if (!draft) return;
     setRowError(null);
+    const patch = {
+      price: Number(draft.price),
+      durationMinutes: Number(draft.duration),
+    };
     try {
-      await updateService(service.id, {
-        price: Number(draft.price),
-        durationMinutes: Number(draft.duration),
-      });
+      if (dataSource() === "supabase") {
+        await postAdminAction({ action: "updateService", id: service.id, patch });
+      } else {
+        await updateService(service.id, patch);
+      }
       await onChanged();
     } catch (error) {
       setRowError(error instanceof Error ? error.message : "No se pudo guardar.");
@@ -876,8 +934,13 @@ function Catalog({
 
   async function toggle(service: Service) {
     setRowError(null);
+    const patch = { active: !service.active };
     try {
-      await updateService(service.id, { active: !service.active });
+      if (dataSource() === "supabase") {
+        await postAdminAction({ action: "updateService", id: service.id, patch });
+      } else {
+        await updateService(service.id, patch);
+      }
       await onChanged();
     } catch (error) {
       setRowError(error instanceof Error ? error.message : "No se pudo actualizar.");
@@ -888,7 +951,16 @@ function Catalog({
     event.preventDefault();
     setRowError(null);
     try {
-      await upsertSpecialDate(date, openDay, note);
+      if (dataSource() === "supabase") {
+        await postAdminAction({
+          action: "upsertSpecialDate",
+          date,
+          isOpen: openDay,
+          note,
+        });
+      } else {
+        await upsertSpecialDate(date, openDay, note);
+      }
       setNote("");
       await onChanged();
     } catch (error) {
@@ -1041,7 +1113,10 @@ function Catalog({
             <li className="text-sm text-ink/55">Todavía no hay excepciones.</li>
           ) : (
             specials.map((item) => (
-              <li key={item.date} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-cream px-3 py-3 text-sm">
+              <li
+                key={item.date}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-cream px-3 py-3 text-sm"
+              >
                 <span>
                   {formatLongDate(item.date)} · {item.isOpen ? "Abierta" : "Cerrada"}
                   {item.note ? ` · ${item.note}` : ""}
@@ -1050,7 +1125,14 @@ function Catalog({
                   type="button"
                   className="font-semibold text-blush"
                   onClick={async () => {
-                    await removeSpecialDate(item.date);
+                    if (dataSource() === "supabase") {
+                      await postAdminAction({
+                        action: "removeSpecialDate",
+                        date: item.date,
+                      });
+                    } else {
+                      await removeSpecialDate(item.date);
+                    }
                     await onChanged();
                   }}
                 >
@@ -1124,14 +1206,19 @@ function ManualBooking({
     setSaving(true);
     setError(null);
     try {
-      await bookAppointment({
+      const bookingInput = {
         fullName: name,
         whatsapp: digits,
         serviceId: service.id,
         choice: effectiveChoice,
         date,
         startTime: slot.time,
-      });
+      };
+      if (dataSource() === "supabase") {
+        await postAdminAction({ action: "bookAppointment", input: bookingInput });
+      } else {
+        await bookAppointment(bookingInput);
+      }
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo agendar.");
